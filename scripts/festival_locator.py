@@ -9,6 +9,7 @@ from address_normalizer import KIND_JIBUN, KIND_ROAD, query_candidates
 LAT_RANGE = (33.0, 39.0)
 LON_RANGE = (124.0, 132.0)
 FAILED_RETRY_DAYS = 30
+MAX_CONSECUTIVE_FAILURES = 5  # 쿼터 초과 같은 장애가 이어지면 이번 실행에서는 검색을 멈춘다
 SAME_PLACE_KM = 1.0  # 기관마다 같은 장소를 조금씩 다른 좌표로 등록하는 경우를 한 곳으로 본다
 
 SOURCE_COORDS = "coords"
@@ -48,28 +49,53 @@ class FestivalLocator:
 
     cache 형식: {query: {"lat": float|None, "lon": float|None, "checkedAt": "YYYY-MM-DD"}}
     성공 결과는 계속 쓰고, 실패 결과는 FAILED_RETRY_DAYS가 지나면 다시 검색한다.
+    캐시 항목이 깨져 있으면 만료로 보고 다시 검색한다.
+    검색 중 예외(일시 장애 등)는 캐시에 남기지 않고 failures에 모은다.
     """
 
     def __init__(self, geocoder, cache, today):
         self._geocoder = geocoder
         self._cache = cache
         self._today = today
+        self.failures = []  # 이번 실행에서 예외가 난 검색의 오류 메시지
+        self._consecutive_failures = 0
 
     def _cached(self, query):
         entry = self._cache.get(query)
-        if entry is None:
+        if not isinstance(entry, dict):
             return None, False
-        if entry.get("lat") is not None:
-            return (entry["lat"], entry["lon"]), True
-        checked = dt.date.fromisoformat(entry.get("checkedAt", "1970-01-01"))
+        lat, lon = entry.get("lat"), entry.get("lon")
+        if (lat is None) != (lon is None):
+            return None, False
+        if lat is not None:
+            return (lat, lon), True
+        try:
+            checked = dt.date.fromisoformat(entry["checkedAt"])
+        except (KeyError, TypeError, ValueError):
+            return None, False
         still_fresh = (self._today - checked).days < FAILED_RETRY_DAYS
         return None, still_fresh
+
+    def _search_uncached(self, query):
+        """(찾음 여부, 결과). 예외가 나면 기록하고 찾지 못한 것으로 돌려 캐시에 남기지 않는다."""
+        if self._consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
+            return False, None
+        try:
+            result = self._geocoder.search(query)
+        except Exception as error:  # 장애 한 번이 수집 전체를 멈추지 않게 한다
+            self.failures.append(str(error))
+            self._consecutive_failures += 1
+            return False, None
+        self._consecutive_failures = 0
+        return True, result
 
     def _search(self, query):
         result, hit = self._cached(query)
         if hit:
             return result
-        result = self._geocoder.search(query)
+        searched, result = self._search_uncached(query)
+        if not searched:
+            return None
         lat, lon = result if result else (None, None)
         self._cache[query] = {"lat": lat, "lon": lon, "checkedAt": self._today.isoformat()}
         return result

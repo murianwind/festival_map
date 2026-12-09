@@ -1,3 +1,4 @@
+import json
 import re
 
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -11,16 +12,20 @@ class FakeGeocoder:
     def __init__(self):
         self.results = {}
         self.calls = 0
+        self.error = None
 
     def search(self, query):
         self.calls += 1
+        if self.error:
+            raise self.error
         return self.results.get(query)
 
 
 def _locator(ctx):
     geocoder = ctx.setdefault("geocoder", FakeGeocoder())
     cache = ctx.setdefault("cache", {})
-    return FestivalLocator(geocoder, cache, ctx["today"])
+    locator = ctx.setdefault("locator", FestivalLocator(geocoder, cache, ctx["today"]))
+    return locator
 
 
 def _row(ctx):
@@ -59,6 +64,17 @@ def given_many(ctx, addr, count):
 @given(parsers.re(r'"(?P<query>[^"]*)" 검색이 "(?P<day>[^"]*)"에 실패한 기록이 캐시에 있다'))
 def given_failed_cache(ctx, query, day):
     ctx.setdefault("cache", {})[query] = {"lat": None, "lon": None, "checkedAt": day}
+
+
+@given("주소 검색이 항상 예외를 던진다")
+def given_failing_geocoder(ctx):
+    ctx["geocoder"] = FakeGeocoder()
+    ctx["geocoder"].error = RuntimeError("quota exceeded")
+
+
+@given(parsers.re(r'"(?P<query>[^"]*)" 캐시 항목이 (?P<raw>.+)이다'))
+def given_broken_cache(ctx, query, raw):
+    ctx.setdefault("cache", {})[query] = json.loads(raw)
 
 
 @when("위치를 결정하면")
@@ -110,3 +126,18 @@ def when_collect(ctx):
 @then(parsers.re(r"위치는 (?P<count>\d+)개다"))
 def then_location_count(ctx, count):
     assert len(ctx["locations"]) == int(count)
+
+
+@then("캐시에는 아무 기록도 없다")
+def then_empty_cache(ctx):
+    assert ctx["cache"] == {}
+
+
+@then(parsers.re(r"검색 실패는 (?P<count>\d+)건 기록된다"))
+def then_failures(ctx, count):
+    assert len(ctx["locator"].failures) == int(count)
+
+
+@then("찾은 위치는 없다")
+def then_no_positions(ctx):
+    assert all(loc.lat is None for loc in ctx["locations"])

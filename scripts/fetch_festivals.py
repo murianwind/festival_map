@@ -1,4 +1,4 @@
-"""축제 데이터 수집 진입점. GitHub Actions(self-hosted 러너)에서 매일 실행한다.
+"""축제 데이터 수집 진입점. GitHub Actions(ubuntu-latest 클라우드 러너)에서 매일 실행한다.
 
 환경변수:
   DATA_GO_KR_SERVICE_KEY  (필수) data.go.kr 서비스키
@@ -61,6 +61,8 @@ def run_pipeline(today, fetch_rows, fetch_holidays, geocoder, cache, previous, g
         print(f"[중단] 정리 후 {len(records)}건(이전 {previous_count}건) - 기존 파일을 유지합니다.")
         return None
 
+    if locator.failures:
+        print(f"[경고] 주소 검색 {len(locator.failures)}건 실패(캐시에 남기지 않음): {locator.failures[0]}")
     for line in unresolved:
         print(f"[위치 미확인] {line}")
     coverage_end = max(holidays) if holidays else None
@@ -91,17 +93,19 @@ def main():
 
     now = dt.datetime.now(SEOUL)
     cache = load_json(CACHE_PATH, {})
-    output = run_pipeline(
-        today=now.date(),
-        fetch_rows=lambda: fetch_all(service_key, http_client.get_text),
-        fetch_holidays=lambda: parse_ics(http_client.get_text(HOLIDAY_ICS_URL)),
-        geocoder=geocoder,
-        cache=cache,
-        previous=load_json(OUTPUT_PATH, None),
-        generated_at=now.isoformat(timespec="seconds"),
-    )
-    if kakao_key:
-        save_json(CACHE_PATH, cache)  # 결과를 버리더라도 검색 비용은 아낀다
+    try:
+        output = run_pipeline(
+            today=now.date(),
+            fetch_rows=lambda: fetch_all(service_key, http_client.get_text),
+            fetch_holidays=lambda: parse_ics(http_client.get_text(HOLIDAY_ICS_URL)),
+            geocoder=geocoder,
+            cache=cache,
+            previous=load_json(OUTPUT_PATH, None),
+            generated_at=now.isoformat(timespec="seconds"),
+        )
+    finally:
+        if kakao_key:
+            save_json(CACHE_PATH, cache)  # 중간에 실패하거나 결과를 버려도 검색 비용은 아낀다
     if output is None:
         return 1
     save_json(OUTPUT_PATH, output)
