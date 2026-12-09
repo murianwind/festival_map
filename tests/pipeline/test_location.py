@@ -1,3 +1,4 @@
+import json
 import re
 
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -11,16 +12,28 @@ class FakeGeocoder:
     def __init__(self):
         self.results = {}
         self.calls = 0
+        self.error = None
+        self.fail_pattern = None  # 호출 순서별 실패 여부 (True면 예외). 끝나면 마지막 값을 반복
+        self.fail_index = 0
 
     def search(self, query):
         self.calls += 1
+        if self.fail_pattern is not None:
+            fails = self.fail_pattern[min(self.fail_index, len(self.fail_pattern) - 1)]
+            self.fail_index += 1
+            if fails:
+                raise RuntimeError("quota exceeded")
+            return None
+        if self.error:
+            raise self.error
         return self.results.get(query)
 
 
 def _locator(ctx):
     geocoder = ctx.setdefault("geocoder", FakeGeocoder())
     cache = ctx.setdefault("cache", {})
-    return FestivalLocator(geocoder, cache, ctx["today"])
+    locator = ctx.setdefault("locator", FestivalLocator(geocoder, cache, ctx["today"]))
+    return locator
 
 
 def _row(ctx):
@@ -56,9 +69,34 @@ def given_many(ctx, addr, count):
     ]
 
 
+@given(parsers.re(r"좌표가 없고 도로명주소가 서로 다른 축제가 (?P<count>\d+)개 있다"))
+def given_distinct(ctx, count):
+    ctx["rows"] = [
+        {"latitude": "", "longitude": "", "rdnmadr": f"경상북도 김천시 없는로 {n}", "lnmadr": ""}
+        for n in range(int(count))
+    ]
+
+
 @given(parsers.re(r'"(?P<query>[^"]*)" 검색이 "(?P<day>[^"]*)"에 실패한 기록이 캐시에 있다'))
 def given_failed_cache(ctx, query, day):
     ctx.setdefault("cache", {})[query] = {"lat": None, "lon": None, "checkedAt": day}
+
+
+@given("주소 검색이 항상 예외를 던진다")
+def given_failing_geocoder(ctx):
+    ctx["geocoder"] = FakeGeocoder()
+    ctx["geocoder"].error = RuntimeError("quota exceeded")
+
+
+@given("주소 검색이 4번 실패한 뒤 성공하고 다시 계속 실패한다")
+def given_recovering_geocoder(ctx):
+    ctx["geocoder"] = FakeGeocoder()
+    ctx["geocoder"].fail_pattern = [True] * 4 + [False] + [True]
+
+
+@given(parsers.re(r'"(?P<query>[^"]*)" 캐시 항목이 (?P<raw>.+)이다'))
+def given_broken_cache(ctx, query, raw):
+    ctx.setdefault("cache", {})[query] = json.loads(raw)
 
 
 @when("위치를 결정하면")
@@ -110,3 +148,23 @@ def when_collect(ctx):
 @then(parsers.re(r"위치는 (?P<count>\d+)개다"))
 def then_location_count(ctx, count):
     assert len(ctx["locations"]) == int(count)
+
+
+@then("캐시에는 아무 기록도 없다")
+def then_empty_cache(ctx):
+    assert ctx["cache"] == {}
+
+
+@then(parsers.re(r"검색 실패는 (?P<count>\d+)건 기록된다"))
+def then_failures(ctx, count):
+    assert len(ctx["locator"].failures) == int(count)
+
+
+@then("찾은 위치는 없다")
+def then_no_positions(ctx):
+    assert all(loc.lat is None for loc in ctx["locations"])
+
+
+@then("주소 검색이 중단되었다")
+def then_halted(ctx):
+    assert ctx["locator"].halted
