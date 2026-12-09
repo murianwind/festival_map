@@ -62,7 +62,9 @@ def run_pipeline(today, fetch_rows, fetch_holidays, geocoder, cache, previous, g
         return None
 
     if locator.failures:
-        print(f"[경고] 주소 검색 {len(locator.failures)}건 실패(캐시에 남기지 않음): {locator.failures[0]}")
+        reasons = "; ".join(dict.fromkeys(locator.failures))  # 중복 없이 처음 나온 순서대로
+        stopped = " - 연속 실패로 이후 검색을 중단했습니다" if locator.halted else ""
+        print(f"[경고] 주소 검색 {len(locator.failures)}건 실패(캐시에 남기지 않음){stopped}: {reasons}")
     for line in unresolved:
         print(f"[위치 미확인] {line}")
     coverage_end = max(holidays) if holidays else None

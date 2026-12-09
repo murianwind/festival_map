@@ -73,12 +73,18 @@ class FestivalLocator:
             checked = dt.date.fromisoformat(entry["checkedAt"])
         except (KeyError, TypeError, ValueError):
             return None, False
-        still_fresh = (self._today - checked).days < FAILED_RETRY_DAYS
+        age_days = (self._today - checked).days
+        still_fresh = 0 <= age_days < FAILED_RETRY_DAYS  # 미래 날짜는 깨진 항목으로 본다
         return None, still_fresh
+
+    @property
+    def halted(self):
+        """연속 실패로 이번 실행의 주소 검색을 멈췄는지."""
+        return self._consecutive_failures >= MAX_CONSECUTIVE_FAILURES
 
     def _search_uncached(self, query):
         """(찾음 여부, 결과). 예외가 나면 기록하고 찾지 못한 것으로 돌려 캐시에 남기지 않는다."""
-        if self._consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
+        if self.halted:
             return False, None
         try:
             result = self._geocoder.search(query)
