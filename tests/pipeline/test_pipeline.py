@@ -18,6 +18,48 @@ class NoGeocoder:
         return None
 
 
+class GoodGeocoder:
+    def search(self, query):
+        return 37.5, 127.0
+
+
+class DownGeocoder:
+    def search(self, query):
+        raise RuntimeError("quota exceeded")
+
+
+def _address_only(i):
+    return {**_raw(i), "latitude": "", "longitude": ""}
+
+
+def _run(ctx, geocoder, previous):
+    return run_pipeline(
+        today=ctx["today"],
+        fetch_rows=lambda: ctx["rows"],
+        fetch_holidays=lambda: {},
+        geocoder=geocoder,
+        cache={},
+        previous=previous,
+        generated_at="2026-09-27T05:00:00+09:00",
+    )
+
+
+@given(parsers.re(r"주소 검색이 정상일 때 주소만 있는 축제 (?P<count>\d+)건을 수집한 결과가 이전 저장 파일이다"))
+def given_previous_run(ctx, count):
+    ctx["rows"] = [_address_only(i) for i in range(int(count))]
+    ctx["previous"] = _run(ctx, GoodGeocoder(), None)
+
+
+@given("주소 검색에 장애가 있다")
+def given_geocoder_down(ctx):
+    ctx["geocoder"] = DownGeocoder()
+
+
+@given("주소 검색 결과가 없다")
+def given_geocoder_empty(ctx):
+    ctx["geocoder"] = NoGeocoder()
+
+
 @given(parsers.re(r"이전 저장 파일에 축제가 (?P<count>\d+)건 있다"))
 def given_previous(ctx, count):
     ctx["previous"] = {"festivals": [{}] * int(count), "holidays": {}}
@@ -54,7 +96,7 @@ def when_run(ctx):
         today=ctx["today"],
         fetch_rows=lambda: ctx["rows"],
         fetch_holidays=fetch_holidays,
-        geocoder=NoGeocoder(),
+        geocoder=ctx.get("geocoder", NoGeocoder()),
         cache={},
         previous=ctx.get("previous"),
         generated_at="2026-09-27T05:00:00+09:00",
@@ -79,3 +121,11 @@ def then_holidays(ctx, day):
 @then(parsers.re(r'저장한 요약의 위치 출처 "(?P<source>[^"]*)" 건수는 (?P<count>\d+)이다'))
 def then_stats(ctx, source, count):
     assert ctx["output"]["meta"]["locationSources"][source] == int(count)
+
+
+@then("저장한 축제의 위치는 이전 결과와 같다")
+def then_same_locations(ctx):
+    def by_id(output):
+        return {r["id"]: (r["locations"], r["locationSource"]) for r in output["festivals"]}
+
+    assert by_id(ctx["output"]) == by_id(ctx["previous"])

@@ -39,6 +39,16 @@ def _load_holidays(fetch_holidays, previous, today):
         return (previous or {}).get("holidays", {}), False
 
 
+def _reuse_previous_location(record, previous_by_id):
+    """검색 장애로 위치를 못 찾은 레코드에 이전 결과의 위치를 이어 쓴다. 이어 썼으면 True."""
+    old = previous_by_id.get(record["id"])
+    if not old or not old.get("locations"):
+        return False
+    record["locations"] = old["locations"]
+    record["locationSource"] = old.get("locationSource", record["locationSource"])
+    return True
+
+
 def run_pipeline(today, fetch_rows, fetch_holidays, geocoder, cache, previous, generated_at):
     """저장할 결과 dict. 결과가 의심스러우면 None."""
     rows = fetch_rows()
@@ -49,12 +59,18 @@ def run_pipeline(today, fetch_rows, fetch_holidays, geocoder, cache, previous, g
 
     holidays, holidays_fresh = _load_holidays(fetch_holidays, previous, today)
     locator = FestivalLocator(geocoder, cache, today)
-    records, unresolved = [], []
+    previous_by_id = {r.get("id"): r for r in (previous or {}).get("festivals", [])}
+    records, unresolved, reused = [], [], 0
     for row in clean_rows(rows, today):
+        failures_before = len(locator.failures)
         locations = locator.locate_all(row["_members"])
+        search_failed = locator.halted or len(locator.failures) > failures_before
         region = classify_region(row.get("rdnmadr"), row.get("lnmadr"), row.get("insttNm"))
-        records.append(to_record(row, locations, region))
-        if not locations:
+        record = to_record(row, locations, region)
+        records.append(record)
+        if not locations and search_failed and _reuse_previous_location(record, previous_by_id):
+            reused += 1
+        elif not locations:
             unresolved.append(f"{row.get('fstvlNm')} | {row.get('rdnmadr')} | {row.get('lnmadr')}")
 
     if is_suspicious_drop(len(records), previous_count):
@@ -65,6 +81,8 @@ def run_pipeline(today, fetch_rows, fetch_holidays, geocoder, cache, previous, g
         reasons = "; ".join(dict.fromkeys(locator.failures))  # 중복 없이 처음 나온 순서대로
         stopped = " - 연속 실패로 이후 검색을 중단했습니다" if locator.halted else ""
         print(f"[경고] 주소 검색 {len(locator.failures)}건 실패(캐시에 남기지 않음){stopped}: {reasons}")
+    if reused:
+        print(f"[경고] 주소 검색 장애로 {reused}건은 이전 결과의 위치를 그대로 씁니다.")
     for line in unresolved:
         print(f"[위치 미확인] {line}")
     coverage_end = max(holidays) if holidays else None
