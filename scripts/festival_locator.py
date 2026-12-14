@@ -58,6 +58,7 @@ class FestivalLocator:
         self._cache = cache
         self._today = today
         self.failures = []  # 이번 실행에서 예외가 난 검색의 오류 메시지
+        self.skipped = 0  # 연속 실패로 중단돼 호출하지 못한 검색 수
         self._consecutive_failures = 0
 
     def _cached(self, query):
@@ -85,6 +86,7 @@ class FestivalLocator:
     def _search_uncached(self, query):
         """(찾음 여부, 결과). 예외가 나면 기록하고 찾지 못한 것으로 돌려 캐시에 남기지 않는다."""
         if self.halted:
+            self.skipped += 1
             return False, None
         try:
             result = self._geocoder.search(query)

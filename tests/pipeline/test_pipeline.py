@@ -172,3 +172,31 @@ def given_second_address_down(ctx):
 @then(parsers.re(r"저장한 첫 축제의 위치는 (?P<count>\d+)곳이다"))
 def then_first_location_count(ctx, count):
     assert len(ctx["output"]["festivals"][0]["locations"]) == int(count)
+
+
+@given(parsers.re(r"주소 검색이 정상일 때 좌표가 있는 축제 (?P<count>\d+)건을 수집한 결과가 이전 저장 파일이다"))
+def given_previous_with_coords(ctx, count):
+    ctx["rows"] = [_raw(i) for i in range(int(count))]
+    ctx["previous"] = _run(ctx, GoodGeocoder(), None)
+
+
+@given("축제들의 좌표가 이전과 달라졌다")
+def given_coords_changed(ctx):
+    for row in ctx["rows"]:
+        row["latitude"], row["longitude"] = "35.2", "129.1"
+    # 좌표가 없는 행이 먼저 연속 실패를 일으켜 검색을 중단시키도록, 주소만 있는 행을 앞에 둔다
+    ctx["rows"] = [_address_only(100 + i) for i in range(6)] + ctx["rows"]
+
+
+@then("저장한 첫 축제의 위치는 1곳이다")
+def then_first_has_one(ctx):
+    assert len(_first_with_coords(ctx)["locations"]) == 1
+
+
+@then("저장한 첫 축제의 위치는 이전과 다른 새 좌표다")
+def then_first_is_new(ctx):
+    assert _first_with_coords(ctx)["locations"] == [{"lat": 35.2, "lon": 129.1}]
+
+
+def _first_with_coords(ctx):
+    return next(r for r in ctx["output"]["festivals"] if r["name"] == "축제0")
