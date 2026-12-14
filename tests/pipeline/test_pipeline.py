@@ -18,6 +18,48 @@ class NoGeocoder:
         return None
 
 
+class GoodGeocoder:
+    def search(self, query):
+        return 37.5, 127.0
+
+
+class DownGeocoder:
+    def search(self, query):
+        raise RuntimeError("quota exceeded")
+
+
+def _address_only(i):
+    return {**_raw(i), "latitude": "", "longitude": ""}
+
+
+def _run(ctx, geocoder, previous):
+    return run_pipeline(
+        today=ctx["today"],
+        fetch_rows=lambda: ctx["rows"],
+        fetch_holidays=lambda: {},
+        geocoder=geocoder,
+        cache={},
+        previous=previous,
+        generated_at="2026-09-27T05:00:00+09:00",
+    )
+
+
+@given(parsers.re(r"주소 검색이 정상일 때 주소만 있는 축제 (?P<count>\d+)건을 수집한 결과가 이전 저장 파일이다"))
+def given_previous_run(ctx, count):
+    ctx["rows"] = [_address_only(i) for i in range(int(count))]
+    ctx["previous"] = _run(ctx, GoodGeocoder(), None)
+
+
+@given("주소 검색에 장애가 있다")
+def given_geocoder_down(ctx):
+    ctx["geocoder"] = DownGeocoder()
+
+
+@given("주소 검색 결과가 없다")
+def given_geocoder_empty(ctx):
+    ctx["geocoder"] = NoGeocoder()
+
+
 @given(parsers.re(r"이전 저장 파일에 축제가 (?P<count>\d+)건 있다"))
 def given_previous(ctx, count):
     ctx["previous"] = {"festivals": [{}] * int(count), "holidays": {}}
@@ -54,7 +96,7 @@ def when_run(ctx):
         today=ctx["today"],
         fetch_rows=lambda: ctx["rows"],
         fetch_holidays=fetch_holidays,
-        geocoder=NoGeocoder(),
+        geocoder=ctx.get("geocoder", NoGeocoder()),
         cache={},
         previous=ctx.get("previous"),
         generated_at="2026-09-27T05:00:00+09:00",
@@ -79,3 +121,94 @@ def then_holidays(ctx, day):
 @then(parsers.re(r'저장한 요약의 위치 출처 "(?P<source>[^"]*)" 건수는 (?P<count>\d+)이다'))
 def then_stats(ctx, source, count):
     assert ctx["output"]["meta"]["locationSources"][source] == int(count)
+
+
+@then("저장한 축제의 위치는 이전 결과와 같다")
+def then_same_locations(ctx):
+    def by_id(output):
+        return {r["id"]: (r["locations"], r["locationSource"]) for r in output["festivals"]}
+
+    assert by_id(ctx["output"]) == by_id(ctx["previous"])
+
+
+class AddressGeocoder:
+    """A로는 서울, B로는 부산 좌표를 돌려주고, fail_on이 든 질의는 예외를 던진다."""
+
+    def __init__(self, fail_on=None):
+        self.fail_on = fail_on
+
+    def search(self, query):
+        if self.fail_on and self.fail_on in query:
+            raise RuntimeError("quota exceeded")
+        return (37.5, 127.0) if "A로" in query else (35.1, 129.0)
+
+
+@given("축제의 개최 장소가 이전과 달라졌다")
+def given_place_changed(ctx):
+    for row in ctx["rows"]:
+        row["opar"] = "다른 장소"
+
+
+@given("이전 결과에 없는 새 축제가 하나 더 있다")
+def given_new_festival(ctx):
+    ctx["rows"] = ctx["rows"] + [_address_only(99)]
+
+
+@given("같은 축제가 서로 다른 두 주소로 등록되어 있고 정상일 때 수집한 결과가 이전 저장 파일이다")
+def given_merged_festival(ctx):
+    base = _address_only(0)
+    ctx["rows"] = [
+        {**base, "rdnmadr": "서울특별시 중구 A로 1"},
+        {**base, "rdnmadr": "부산광역시 중구 B로 1"},
+    ]
+    ctx["previous"] = _run(ctx, AddressGeocoder(), None)
+
+
+@given("두 번째 주소의 검색에만 장애가 있다")
+def given_second_address_down(ctx):
+    ctx["geocoder"] = AddressGeocoder(fail_on="B로")
+
+
+@then(parsers.re(r"저장한 첫 축제의 위치는 (?P<count>\d+)곳이다"))
+def then_first_location_count(ctx, count):
+    assert len(ctx["output"]["festivals"][0]["locations"]) == int(count)
+
+
+@given(parsers.re(r"주소 검색이 정상일 때 좌표가 있는 축제 (?P<count>\d+)건을 수집한 결과가 이전 저장 파일이다"))
+def given_previous_with_coords(ctx, count):
+    ctx["rows"] = [_raw(i) for i in range(int(count))]
+    ctx["previous"] = _run(ctx, GoodGeocoder(), None)
+
+
+@given("축제들의 좌표가 이전과 달라졌다")
+def given_coords_changed(ctx):
+    for row in ctx["rows"]:
+        row["latitude"], row["longitude"] = "35.2", "129.1"
+    # 좌표가 없는 행이 먼저 연속 실패를 일으켜 검색을 중단시키도록, 주소만 있는 행을 앞에 둔다
+    ctx["rows"] = [_address_only(100 + i) for i in range(6)] + ctx["rows"]
+
+
+@then("저장한 첫 축제의 위치는 1곳이다")
+def then_first_has_one(ctx):
+    assert len(_first_with_coords(ctx)["locations"]) == 1
+
+
+@then("저장한 첫 축제의 위치는 이전과 다른 새 좌표다")
+def then_first_is_new(ctx):
+    assert _first_with_coords(ctx)["locations"] == [{"lat": 35.2, "lon": 129.1}]
+
+
+def _first_with_coords(ctx):
+    return next(r for r in ctx["output"]["festivals"] if r["name"] == "축제0")
+
+
+@given("도로명주소로만 정상 수집한 축제가 이전 저장 파일이다")
+def given_road_only_previous(ctx):
+    ctx["rows"] = [{**_address_only(0), "rdnmadr": "서울특별시 중구 A로 1"}]
+    ctx["previous"] = _run(ctx, AddressGeocoder(), None)
+
+
+@given("같은 축제에 다른 곳의 지번주소가 추가되고 도로명주소 검색에만 장애가 있다")
+def given_jibun_added_road_down(ctx):
+    ctx["rows"][0]["lnmadr"] = "부산광역시 중구 B로 1"
+    ctx["geocoder"] = AddressGeocoder(fail_on="A로")

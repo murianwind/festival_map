@@ -12,7 +12,7 @@ import sys
 import http_client
 from festival_api import fetch_all
 from festival_cleaner import clean_rows
-from festival_locator import FestivalLocator
+from festival_locator import SAME_PLACE_KM, SOURCE_NONE, FestivalLocator, Location, distance_km
 from festival_record import to_record
 from festival_store import is_suspicious_drop, load_json, save_json
 from holiday_source import HOLIDAY_ICS_URL, holidays_from_year, parse_ics
@@ -39,6 +39,29 @@ def _load_holidays(fetch_holidays, previous, today):
         return (previous or {}).get("holidays", {}), False
 
 
+def _carry_over_locations(record, old, found):
+    """검색 장애 중인 축제에 이전 결과의 위치를 보탠다(1km 안의 위치는 같은 곳으로 본다).
+
+    이름·기간이 같아도 개최 장소(place)가 바뀌었으면 옛 좌표를 이어 쓰지 않는다.
+    한계: place가 이전·현재 모두 비어 있으면 같은 장소로 본다(위치를 잃는 것보다 이어 쓰는 쪽을 택함).
+    이전 레코드에는 위치별 출처가 없어, 보탠 위치는 모두 이전 대표 출처로 기록한다.
+    보탠 위치가 하나라도 있으면 True.
+    """
+    if not old or old.get("place") != record["place"]:
+        return False
+    extra = [
+        Location(item["lat"], item["lon"], old.get("locationSource", SOURCE_NONE))
+        for item in old.get("locations", [])
+    ]
+    extra = [loc for loc in extra if all(distance_km(loc, known) > SAME_PLACE_KM for known in found)]
+    if not extra:
+        return False
+    record["locations"] += [{"lat": loc.lat, "lon": loc.lon} for loc in extra]
+    if not found:
+        record["locationSource"] = extra[0].source
+    return True
+
+
 def run_pipeline(today, fetch_rows, fetch_holidays, geocoder, cache, previous, generated_at):
     """저장할 결과 dict. 결과가 의심스러우면 None."""
     rows = fetch_rows()
@@ -49,12 +72,18 @@ def run_pipeline(today, fetch_rows, fetch_holidays, geocoder, cache, previous, g
 
     holidays, holidays_fresh = _load_holidays(fetch_holidays, previous, today)
     locator = FestivalLocator(geocoder, cache, today)
-    records, unresolved = [], []
+    previous_by_id = {r.get("id"): r for r in (previous or {}).get("festivals", [])}
+    records, unresolved, carried = [], [], []
     for row in clean_rows(rows, today):
+        unsearched_before = len(locator.failures) + locator.skipped
         locations = locator.locate_all(row["_members"])
+        search_failed = len(locator.failures) + locator.skipped > unsearched_before  # 이 축제 때문에 검색이 막혔는지
         region = classify_region(row.get("rdnmadr"), row.get("lnmadr"), row.get("insttNm"))
-        records.append(to_record(row, locations, region))
-        if not locations:
+        record = to_record(row, locations, region)
+        records.append(record)
+        if search_failed and _carry_over_locations(record, previous_by_id.get(record["id"]), locations):
+            carried.append(record["name"])
+        elif not locations:
             unresolved.append(f"{row.get('fstvlNm')} | {row.get('rdnmadr')} | {row.get('lnmadr')}")
 
     if is_suspicious_drop(len(records), previous_count):
@@ -65,6 +94,8 @@ def run_pipeline(today, fetch_rows, fetch_holidays, geocoder, cache, previous, g
         reasons = "; ".join(dict.fromkeys(locator.failures))  # 중복 없이 처음 나온 순서대로
         stopped = " - 연속 실패로 이후 검색을 중단했습니다" if locator.halted else ""
         print(f"[경고] 주소 검색 {len(locator.failures)}건 실패(캐시에 남기지 않음){stopped}: {reasons}")
+    if carried:
+        print(f"[경고] 주소 검색 장애로 {len(carried)}건은 이전 결과의 위치를 이어 씁니다: {', '.join(carried)}")
     for line in unresolved:
         print(f"[위치 미확인] {line}")
     coverage_end = max(holidays) if holidays else None
