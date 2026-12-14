@@ -129,3 +129,46 @@ def then_same_locations(ctx):
         return {r["id"]: (r["locations"], r["locationSource"]) for r in output["festivals"]}
 
     assert by_id(ctx["output"]) == by_id(ctx["previous"])
+
+
+class AddressGeocoder:
+    """A로는 서울, B로는 부산 좌표를 돌려주고, fail_on이 든 질의는 예외를 던진다."""
+
+    def __init__(self, fail_on=None):
+        self.fail_on = fail_on
+
+    def search(self, query):
+        if self.fail_on and self.fail_on in query:
+            raise RuntimeError("quota exceeded")
+        return (37.5, 127.0) if "A로" in query else (35.1, 129.0)
+
+
+@given("축제의 개최 장소가 이전과 달라졌다")
+def given_place_changed(ctx):
+    for row in ctx["rows"]:
+        row["opar"] = "다른 장소"
+
+
+@given("이전 결과에 없는 새 축제가 하나 더 있다")
+def given_new_festival(ctx):
+    ctx["rows"] = ctx["rows"] + [_address_only(99)]
+
+
+@given("같은 축제가 서로 다른 두 주소로 등록되어 있고 정상일 때 수집한 결과가 이전 저장 파일이다")
+def given_merged_festival(ctx):
+    base = _address_only(0)
+    ctx["rows"] = [
+        {**base, "rdnmadr": "서울특별시 중구 A로 1"},
+        {**base, "rdnmadr": "부산광역시 중구 B로 1"},
+    ]
+    ctx["previous"] = _run(ctx, AddressGeocoder(), None)
+
+
+@given("두 번째 주소의 검색에만 장애가 있다")
+def given_second_address_down(ctx):
+    ctx["geocoder"] = AddressGeocoder(fail_on="B로")
+
+
+@then(parsers.re(r"저장한 첫 축제의 위치는 (?P<count>\d+)곳이다"))
+def then_first_location_count(ctx, count):
+    assert len(ctx["output"]["festivals"][0]["locations"]) == int(count)
