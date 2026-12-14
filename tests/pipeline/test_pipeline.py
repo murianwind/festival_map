@@ -200,3 +200,15 @@ def then_first_is_new(ctx):
 
 def _first_with_coords(ctx):
     return next(r for r in ctx["output"]["festivals"] if r["name"] == "축제0")
+
+
+@given("도로명주소로만 정상 수집한 축제가 이전 저장 파일이다")
+def given_road_only_previous(ctx):
+    ctx["rows"] = [{**_address_only(0), "rdnmadr": "서울특별시 중구 A로 1"}]
+    ctx["previous"] = _run(ctx, AddressGeocoder(), None)
+
+
+@given("같은 축제에 다른 곳의 지번주소가 추가되고 도로명주소 검색에만 장애가 있다")
+def given_jibun_added_road_down(ctx):
+    ctx["rows"][0]["lnmadr"] = "부산광역시 중구 B로 1"
+    ctx["geocoder"] = AddressGeocoder(fail_on="A로")
