@@ -1,6 +1,6 @@
 name: 축제 데이터 갱신
 
-# 매일 05:00 KST(= 20:00 UTC)에 GitHub 클라우드 러너에서 실행한다.
+# 매일 05:00 KST(= 20:00 UTC)에 집 PC의 self-hosted 러너에서 실행한다.
 # Actions 탭의 Run workflow 버튼으로 수동 실행도 가능하다.
 on:
   schedule:
@@ -17,8 +17,10 @@ permissions:
 
 jobs:
   update:
-    # data.go.kr 호출이 클라우드 러너에서 막히면 self-hosted로 바꾼다
-    runs-on: ubuntu-latest
+    # data.go.kr이 2026-12-18 무렵부터 해외 클라우드 IP(GitHub 클라우드 러너)의
+    # 접속을 받지 않아(연결 시간 초과) 국내 IP인 집 PC 러너에서 실행한다.
+    # 러너는 저장소 단위로 등록되므로 이 저장소용 러너에 home-pc 라벨이 있어야 한다.
+    runs-on: [self-hosted, home-pc]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

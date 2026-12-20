@@ -37,8 +37,14 @@
 - `scripts/` 수집 파이프라인 (표준 라이브러리 + curl만 사용)
 - `docs/` GitHub Pages 정적 페이지, `docs/festivals.json`은 수집 결과
 - `data/geocode_cache.json` 주소 검색 캐시 (실패는 30일 후 재검색)
-- 수집은 GitHub 클라우드 러너에서 매일 05:00 KST 자동 실행 (`update-festivals.yml`)
+- 수집은 집 PC의 self-hosted 러너(라벨 `home-pc`)에서 매일 05:00 KST 자동 실행 (`update-festivals.yml`), data.go.kr이 해외 클라우드 IP를 받지 않아 GitHub 클라우드 러너는 쓰지 않는다
 - `features/` BDD 시나리오 — `pipeline/`은 pytest-bdd, `web/`은 cucumber-js로 실행
+
+## 수집 러너 (집 PC)
+
+- 이 저장소에 `self-hosted`, `home-pc` 라벨로 등록한 러너가 있어야 수집이 돈다. 러너가 꺼져 있으면 잡은 실패하지 않고 대기하며, 새 실행이 들어오면 대기 중인 이전 실행은 새 것으로 바뀐다
+- 러너 환경에는 `git`, `curl`이 있어야 하고, Python 3.12는 `setup-python`이 받아 설치한다
+- 공개 저장소이므로 Settings → Actions → General의 fork PR 워크플로 승인을 "Require approval for all external contributors"로 두고, `self-hosted`는 이 수집 워크플로에서만 쓴다(테스트로 고정)
 
 ## 테스트
 
