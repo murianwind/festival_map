@@ -17,6 +17,12 @@ def _runs_on_values(text):
     ]
 
 
+def _uses_self_hosted(text):
+    """주석을 뺀 내용에 self-hosted 라벨이 있는지 본다(한 줄·여러 줄 runs-on 모두)."""
+    code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
+    return re.search(r"(?<![\w-])self-hosted(?![\w-])", code) is not None
+
+
 def _labels(value):
     """`[a, b]` 또는 `a` 형태의 runs-on 값을 라벨 목록으로 바꾼다."""
     return [label.strip().strip("\"'") for label in value.strip("[]").split(",")]
@@ -61,7 +67,7 @@ def only_workflow_on_self_hosted(all_workflows, name):
     users = [
         file_name
         for file_name, text in all_workflows.items()
-        if any("self-hosted" in _labels(value) for value in _runs_on_values(text))
+        if _uses_self_hosted(text)
     ]
     assert users == [name]
 
