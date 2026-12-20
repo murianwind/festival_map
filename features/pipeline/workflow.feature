@@ -11,3 +11,8 @@ Feature: 수집 워크플로 실행 환경
     Given 축제 데이터 갱신 워크플로를 읽는다
     Then 스케줄 "0 20 * * *"가 있다
     And 수동 실행(workflow_dispatch)을 받는다
+
+  Scenario: 집 러너는 외부 PR이 부를 수 없는 수집 워크플로만 쓴다
+    Given 저장소의 모든 워크플로를 읽는다
+    Then self-hosted 러너를 쓰는 워크플로는 "update-festivals.yml"뿐이다
+    And 축제 데이터 갱신 워크플로는 pull_request나 push로 실행되지 않는다
