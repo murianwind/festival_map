@@ -1,4 +1,5 @@
-"""축제 데이터 수집 진입점. GitHub Actions(ubuntu-latest 클라우드 러너)에서 매일 실행한다.
+"""축제 데이터 수집 진입점. 매일 GitHub Actions에서 실행한다.
+실행 환경(러너)과 일정은 .github/workflows/update-festivals.yml에 있다.
 
 환경변수:
   DATA_GO_KR_SERVICE_KEY  (필수) data.go.kr 서비스키

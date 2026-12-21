@@ -1,3 +1,4 @@
+import ast
 import re
 from pathlib import Path
 
@@ -7,6 +8,9 @@ scenarios("workflow.feature")
 
 WORKFLOW_DIR = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 WORKFLOW = WORKFLOW_DIR / "update-festivals.yml"
+ENTRY_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "fetch_festivals.py"
+# 설명에 적히면 워크플로를 바꿀 때 함께 어긋나는 러너 표현
+RUNNER_WORDS = ("ubuntu-", "windows-", "macos-", "self-hosted", "home-pc", "클라우드 러너", "runs-on")
 
 
 def _runs_on_values(text):
@@ -39,6 +43,24 @@ def all_workflows():
         path.name: path.read_text(encoding="utf-8")
         for path in sorted(WORKFLOW_DIR.glob("*.y*ml"))
     }
+
+
+@given("수집 진입점 스크립트의 설명을 읽는다", target_fixture="entry_docstring")
+def entry_docstring():
+    tree = ast.parse(ENTRY_SCRIPT.read_text(encoding="utf-8"))
+    return ast.get_docstring(tree) or ""
+
+
+@then("설명에 러너 종류가 적혀 있지 않다")
+def docstring_has_no_runner(entry_docstring):
+    found = [word for word in RUNNER_WORDS if word in entry_docstring]
+    assert found == []
+
+
+@then(parsers.parse('설명은 "{name}"을 가리킨다'))
+def docstring_points_to_workflow(entry_docstring, name):
+    assert name in entry_docstring
+    assert (WORKFLOW_DIR / name).is_file()
 
 
 @then("잡을 실행하는 러너 지정은 하나다")
