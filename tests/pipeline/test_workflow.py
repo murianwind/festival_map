@@ -9,8 +9,8 @@ scenarios("workflow.feature")
 WORKFLOW_DIR = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 WORKFLOW = WORKFLOW_DIR / "update-festivals.yml"
 ENTRY_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "fetch_festivals.py"
-# 설명에 적히면 워크플로를 바꿀 때 함께 어긋나는 러너 표현
-RUNNER_WORDS = ("ubuntu-", "windows-", "macos-", "self-hosted", "home-pc", "클라우드 러너", "runs-on")
+# 설명에 적히면 워크플로를 바꿀 때 함께 어긋나는 러너 표현(소문자로 비교)
+RUNNER_WORDS = ("ubuntu", "windows", "macos", "self-hosted", "home-pc", "집 pc", "클라우드 러너", "runs-on")
 
 
 def _runs_on_values(text):
@@ -25,6 +25,12 @@ def _uses_self_hosted(text):
     """주석을 뺀 내용에 self-hosted 라벨이 있는지 본다(한 줄·여러 줄 runs-on 모두)."""
     code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
     return re.search(r"(?<![\w-])self-hosted(?![\w-])", code) is not None
+
+
+def _runner_words_in(text):
+    """설명에 들어 있는 러너 표현을 대소문자 구분 없이 돌려준다."""
+    lowered = text.lower()
+    return [word for word in RUNNER_WORDS if word in lowered]
 
 
 def _labels(value):
@@ -51,10 +57,19 @@ def entry_docstring():
     return ast.get_docstring(tree) or ""
 
 
+@given(parsers.parse('수집 진입점 설명이 "{text}"이다'), target_fixture="entry_docstring")
+def given_docstring(text):
+    return text
+
+
+@then("설명에 러너 종류가 적혀 있다")
+def docstring_has_runner(entry_docstring):
+    assert _runner_words_in(entry_docstring) != []
+
+
 @then("설명에 러너 종류가 적혀 있지 않다")
 def docstring_has_no_runner(entry_docstring):
-    found = [word for word in RUNNER_WORDS if word in entry_docstring]
-    assert found == []
+    assert _runner_words_in(entry_docstring) == []
 
 
 @then(parsers.parse('설명은 "{name}"을 가리킨다'))

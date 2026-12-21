@@ -23,3 +23,16 @@ Feature: 수집 워크플로 실행 환경
     Given 수집 진입점 스크립트의 설명을 읽는다
     Then 설명에 러너 종류가 적혀 있지 않다
     And 설명은 "update-festivals.yml"을 가리킨다
+
+  Scenario Outline: 러너를 적은 설명은 대소문자와 표기가 달라도 걸러낸다
+    Given 수집 진입점 설명이 "<설명>"이다
+    Then 설명에 러너 종류가 적혀 있다
+
+    Examples:
+      | 설명                              |
+      | Ubuntu 러너에서 매일 실행한다      |
+      | ubuntu latest에서 실행한다         |
+      | 집 PC에서 매일 실행한다            |
+      | Self-Hosted 러너에서 실행한다      |
+      | Windows 러너에서 실행한다          |
+      | macOS 러너에서 실행한다            |
