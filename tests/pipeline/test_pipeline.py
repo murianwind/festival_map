@@ -1,4 +1,6 @@
+import contextlib
 import datetime as dt
+import io
 
 from pytest_bdd import given, parsers, scenarios, then, when
 
@@ -127,15 +129,19 @@ def when_run(ctx):
             raise RuntimeError("down")
         return ctx.get("holidays", {"2026-12-25": "기독탄신일"})
 
-    ctx["output"] = run_pipeline(
-        today=ctx["today"],
-        fetch_rows=lambda: ctx["rows"],
-        fetch_holidays=fetch_holidays,
-        geocoder=ctx.get("geocoder", NoGeocoder()),
-        cache={},
-        previous=ctx.get("previous"),
-        generated_at="2026-09-27T05:00:00+09:00",
-    )
+    log = io.StringIO()
+    with contextlib.redirect_stdout(log):
+        ctx["output"] = run_pipeline(
+            today=ctx["today"],
+            fetch_rows=lambda: ctx["rows"],
+            fetch_holidays=fetch_holidays,
+            geocoder=ctx.get("geocoder", NoGeocoder()),
+            cache={},
+            previous=ctx.get("previous"),
+            generated_at="2026-09-27T05:00:00+09:00",
+        )
+    ctx["log"] = log.getvalue()
+    print(ctx["log"], end="")
 
 
 @then("저장하지 않는다")
@@ -247,3 +253,9 @@ def given_road_only_previous(ctx):
 def given_jibun_added_road_down(ctx):
     ctx["rows"][0]["lnmadr"] = "부산광역시 중구 B로 1"
     ctx["geocoder"] = AddressGeocoder(fail_on="A로")
+
+
+@then("중단 안내에 원본이 실제로 줄었을 때 기준값을 고치는 방법이 나온다")
+def then_recovery_hint(ctx):
+    out = ctx["log"]
+    assert "meta.sourceCount" in out and "docs/festivals.json" in out

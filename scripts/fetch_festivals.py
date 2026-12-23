@@ -84,7 +84,9 @@ def run_pipeline(today, fetch_rows, fetch_holidays, geocoder, cache, previous, g
     # 원본은 이전 원본 건수와 비교한다(예전 파일처럼 기록이 없으면 진행 중인 축제 수와 비교)
     previous_source = ((previous or {}).get("meta") or {}).get("sourceCount") or previous_count
     if is_suspicious_drop(len(rows), previous_source):
-        print(f"[중단] 원본 {len(rows)}건(이전 {previous_source}건) - 기존 파일을 유지합니다.")
+        print(f"[중단] 원본 {len(rows)}건(이전 {previous_source}건) - 기존 파일을 유지합니다. "
+              "원본이 실제로 줄어든 것이 맞으면 docs/festivals.json의 meta.sourceCount를 "
+              "지금 원본 건수로 고친 뒤 다시 실행하세요.")
         return None
 
     holidays, holidays_fresh = _load_holidays(fetch_holidays, previous, today)
