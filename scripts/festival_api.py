@@ -37,12 +37,14 @@ def _parse_page(text):
 
 
 def fetch_all(service_key, get_text, page_size=PAGE_SIZE):
-    """전체 페이지를 받아 원본 행 목록으로 돌려준다."""
+    """전체 페이지를 받아 원본 행 목록으로 돌려준다. 전체 건수보다 적게 받으면 실패로 본다."""
     rows, page = [], 1
     while True:
         text = get_text(build_url(service_key, page, page_size), secrets=(service_key,))
         items, total = _parse_page(text)
         rows.extend(items)
-        if not items or len(rows) >= total:
+        if len(rows) >= total:
             return rows
+        if not items:
+            raise FestivalApiError(f"전체 {total}건 중 {len(rows)}건만 받았습니다({page}쪽이 비어 있음).")
         page += 1

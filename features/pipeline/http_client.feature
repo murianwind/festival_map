@@ -17,3 +17,14 @@ Feature: curl 기반 HTTP 요청
     Given curl이 항상 실패한다
     When 비밀 값 "SECRET-KEY"가 든 주소로 요청하면
     Then 오류 메시지에 "SECRET-KEY"가 없다
+
+  Scenario Outline: 서비스키를 다시 인코딩해 넣은 주소도 실패 메시지에서 가린다
+    Secret에 디코딩된 키를 넣으면 주소에는 인코딩한 키가 들어간다.
+    Given curl이 항상 실패한다
+    When 서비스키 "<키>"로 만든 축제 API 주소로 요청하면
+    Then 오류 메시지에 서비스키 "<키>"의 원문도 인코딩한 값도 디코딩한 값도 없다
+
+    Examples:
+      | 키               |
+      | ab+c/d==         |
+      | ab%2Bc%2Fd%3D%3D |

@@ -12,7 +12,7 @@ import sys
 
 import http_client
 from festival_api import fetch_all
-from festival_cleaner import clean_rows
+from festival_cleaner import clean_rows, is_expired
 from festival_locator import SAME_PLACE_KM, SOURCE_NONE, FestivalLocator, Location, distance_km
 from festival_record import to_record
 from festival_store import is_suspicious_drop, load_json, save_json
@@ -34,7 +34,10 @@ class _NoGeocoder:
 
 def _load_holidays(fetch_holidays, previous, today):
     try:
-        return holidays_from_year(fetch_holidays(), today.year), True
+        holidays = holidays_from_year(fetch_holidays(), today.year)
+        if not holidays:
+            raise ValueError(f"{today.year}년 이후 공휴일이 0건입니다")
+        return holidays, True
     except Exception as error:  # 공휴일은 없어도 주말로 동작하므로 수집 전체를 멈추지 않는다
         print(f"[경고] 공휴일 캘린더를 받지 못해 이전 값을 씁니다: {error}")
         return (previous or {}).get("holidays", {}), False
@@ -63,12 +66,25 @@ def _carry_over_locations(record, old, found):
     return True
 
 
+def _running_count(previous, today):
+    """이전 결과에서 오늘 기준으로 아직 끝나지 않은 축제 수. 정상적으로 끝난 축제는 급감 판정에서 뺀다."""
+    return sum(
+        not is_expired(
+            {"dateStatus": r.get("dateStatus"), "fstvlStartDate": r.get("start"), "fstvlEndDate": r.get("end")},
+            today,
+        )
+        for r in (previous or {}).get("festivals", [])
+    )
+
+
 def run_pipeline(today, fetch_rows, fetch_holidays, geocoder, cache, previous, generated_at):
     """저장할 결과 dict. 결과가 의심스러우면 None."""
     rows = fetch_rows()
-    previous_count = len((previous or {}).get("festivals", []))
-    if is_suspicious_drop(len(rows), previous_count):
-        print(f"[중단] 원본 {len(rows)}건 - 기존 파일을 유지합니다.")
+    previous_count = _running_count(previous, today)
+    # 원본은 이전 원본 건수와 비교한다(예전 파일처럼 기록이 없으면 진행 중인 축제 수와 비교)
+    previous_source = ((previous or {}).get("meta") or {}).get("sourceCount") or previous_count
+    if is_suspicious_drop(len(rows), previous_source):
+        print(f"[중단] 원본 {len(rows)}건(이전 {previous_source}건) - 기존 파일을 유지합니다.")
         return None
 
     holidays, holidays_fresh = _load_holidays(fetch_holidays, previous, today)
@@ -88,7 +104,7 @@ def run_pipeline(today, fetch_rows, fetch_holidays, geocoder, cache, previous, g
             unresolved.append(f"{row.get('fstvlNm')} | {row.get('rdnmadr')} | {row.get('lnmadr')}")
 
     if is_suspicious_drop(len(records), previous_count):
-        print(f"[중단] 정리 후 {len(records)}건(이전 {previous_count}건) - 기존 파일을 유지합니다.")
+        print(f"[중단] 정리 후 {len(records)}건(이전 진행 중 {previous_count}건) - 기존 파일을 유지합니다.")
         return None
 
     if locator.failures:

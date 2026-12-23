@@ -7,16 +7,25 @@ data.go.kr 서버는 TLS 재협상을 요구해 Python urllib/OpenSSL이 멈추�
 """
 import subprocess
 import time
+import urllib.parse
 
 
 class HttpError(RuntimeError):
     pass
 
 
+def _secret_forms(secret):
+    """주소에 들어갈 수 있는 비밀 값의 모양: 원문, 디코딩한 값, 다시 인코딩한 값. 긴 것부터."""
+    decoded = urllib.parse.unquote(secret)
+    forms = {secret, decoded, urllib.parse.quote(secret, safe=""), urllib.parse.quote(decoded, safe="")}
+    return sorted(forms, key=len, reverse=True)
+
+
 def _mask(text, secrets):
     for secret in secrets:
         if secret:
-            text = text.replace(secret, "***")
+            for form in _secret_forms(secret):
+                text = text.replace(form, "***")
     return text
 
 

@@ -33,6 +33,12 @@ def given_pages(ctx):
     ctx["http"] = FakeHttp([_body([{"a": 1}, {"a": 2}], 3), _body([{"a": 3}], 3)])
 
 
+@given("API 전체 건수가 3건인데 두 번째 페이지가 비어 있다")
+def given_short_pages(ctx):
+    ctx["page_size"] = 2
+    ctx["http"] = FakeHttp([_body([{"a": 1}, {"a": 2}], 3), _body([], 3)])
+
+
 @given("API가 response 래퍼로 감싼 응답을 준다")
 def given_wrapped(ctx):
     ctx["http"] = FakeHttp([_body([{"a": 1}], 1, wrap=True)])

@@ -1,10 +1,12 @@
 import re
 import subprocess
+import urllib.parse
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 import http_client
+from festival_api import build_url
 
 scenarios("http_client.feature")
 
@@ -92,3 +94,18 @@ def then_roundtrip(run):
 @then(parsers.re(r'오류 메시지에 "(?P<text>[^"]*)"가 없다'))
 def then_error_masked(ctx, text):
     assert text not in ctx["error"]
+
+
+@when(parsers.re(r'서비스키 "(?P<key>[^"]*)"로 만든 축제 API 주소로 요청하면'))
+def when_failing_api_request(ctx, run, key):
+    try:
+        http_client.get_text(build_url(key, 1, 1000), secrets=(key,), retries=1)
+    except http_client.HttpError as error:
+        ctx["error"] = str(error)
+
+
+@then(parsers.re(r'오류 메시지에 서비스키 "(?P<key>[^"]*)"의 원문도 인코딩한 값도 디코딩한 값도 없다'))
+def then_key_forms_masked(ctx, key):
+    decoded = urllib.parse.unquote(key)
+    for form in (key, decoded, urllib.parse.quote(decoded, safe="")):
+        assert form not in ctx["error"]
