@@ -61,10 +61,10 @@
     return `${get("year")}-${get("month")}-${get("day")}`;
   }
 
+  /** from부터 to까지의 날짜들(from > to면 빈 목록). 날짜 수를 먼저 세어 다섯 자리 연도로 넘어가도 끝난다. */
   function datesBetween(from, to) {
-    const result = [];
-    for (let d = from; d <= to; d = addDays(d, 1)) result.push(d);
-    return result;
+    const count = Math.max(0, daysInclusive(from, to));
+    return Array.from({ length: count }, (_, i) => addDays(from, i));
   }
 
   function hasLocation(festival) {

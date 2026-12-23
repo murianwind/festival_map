@@ -137,3 +137,11 @@ Then("그 핀에는 {string}가 있다", function (names) {
 Then("휴가 기간 {string}부터 {string}까지의 판정은 {string}이다", function (start, end, verdict) {
   assert.equal(Rules.isValidVacationRange(start, end) ? "적용" : "거절", verdict);
 });
+
+When("휴가 기간 {string}부터 {string}까지를 휴일에 더하면", function (start, end) {
+  this.extraDays = Rules.withExtraDays(new Set(), start, end);
+});
+
+Then("더한 휴일은 {string}이다", function (days) {
+  assert.deepEqual([...this.extraDays].sort(), days.split(",").map((s) => s.trim()));
+});
