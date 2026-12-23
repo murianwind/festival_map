@@ -46,12 +46,13 @@ def _load_holidays(fetch_holidays, previous, today):
 def _carry_over_locations(record, old, found):
     """검색 장애 중인 축제에 이전 결과의 위치를 보탠다(1km 안의 위치는 같은 곳으로 본다).
 
-    이름·기간이 같아도 개최 장소(place)가 바뀌었으면 옛 좌표를 이어 쓰지 않는다.
+    이름·기간이 같아도 개최 장소(place)나 지역(region)이 다르면 옛 좌표를 이어 쓰지 않는다.
+    (겹치는 id의 접미사는 처리 순서로 정해져 같은 id가 다른 지역 축제를 가리킬 수 있다)
     한계: place가 이전·현재 모두 비어 있으면 같은 장소로 본다(위치를 잃는 것보다 이어 쓰는 쪽을 택함).
     이전 레코드에는 위치별 출처가 없어, 보탠 위치는 모두 이전 대표 출처로 기록한다.
     보탠 위치가 하나라도 있으면 True.
     """
-    if not old or old.get("place") != record["place"]:
+    if not old or old.get("place") != record["place"] or old.get("region") != record["region"]:
         return False
     extra = [
         Location(item["lat"], item["lon"], old.get("locationSource", SOURCE_NONE))

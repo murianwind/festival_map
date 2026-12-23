@@ -282,3 +282,11 @@ def then_festival_count(ctx, count):
 def then_unique_ids(ctx):
     ids = [r["id"] for r in ctx["output"]["festivals"]]
     assert len(ids) == len(set(ids))
+
+
+@given("주소만 있는 부산 축제의 이전 결과가 같은 id의 서울 축제 위치로 되어 있다")
+def given_previous_other_region(ctx):
+    ctx["rows"] = [{**_address_only(0), "rdnmadr": "부산광역시 중구 B로 1", "insttNm": "부산광역시"}]
+    previous = _run(ctx, AddressGeocoder(), None)
+    previous["festivals"][0].update(region="서울특별시", locations=[{"lat": 37.5, "lon": 127.0}])
+    ctx["previous"] = previous
