@@ -10,6 +10,7 @@
   "use strict";
 
   const LONG_EVENT_DAYS = 14;
+  const MAX_VACATION_DAYS = 366; // 휴가 기간은 1년 안에서만 받는다(잘못 넣은 연도로 화면이 멈추지 않게)
   const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
   const TAG_LABELS = {
@@ -145,8 +146,16 @@
       }));
   }
 
-  /** 공휴일 목록에 사용자가 정한 기간(예: 휴가)의 날짜를 더한 새 Set. 시작·끝이 뒤바뀌어도 된다. */
+  /** 휴가 기간으로 받을 수 있는지: 네 자리 연도의 올바른 두 날짜이고 1년(366일) 안. 시작·끝이 뒤바뀌어도 된다. */
+  function isValidVacationRange(start, end) {
+    if (!isValidDate(start) || !isValidDate(end)) return false;
+    const [from, to] = start <= end ? [start, end] : [end, start];
+    return daysInclusive(from, to) <= MAX_VACATION_DAYS;
+  }
+
+  /** 공휴일 목록에 사용자가 정한 기간(예: 휴가)의 날짜를 더한 새 Set. 받을 수 없는 기간이면 더하지 않는다. */
   function withExtraDays(holidaySet, start, end) {
+    if (!isValidVacationRange(start, end)) return new Set(holidaySet);
     const [from, to] = start <= end ? [start, end] : [end, start];
     return new Set([...holidaySet, ...datesBetween(from, to)]);
   }
@@ -176,6 +185,7 @@
   return {
     TAG_LABELS,
     addDays, todayInSeoul,
-    classifyFestival, buildView, groupByRegion, groupPins, pinKey, hasLocation, withExtraDays,
+    classifyFestival, buildView, groupByRegion, groupPins, pinKey, hasLocation,
+    isValidVacationRange, withExtraDays,
   };
 });

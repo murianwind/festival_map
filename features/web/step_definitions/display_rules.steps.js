@@ -133,3 +133,7 @@ Then("그 핀에는 {string}가 있다", function (names) {
   const actual = this.pins[0].festivals.map((f) => f.name).sort((a, b) => a.localeCompare(b, "ko"));
   assert.deepEqual(actual, names.split(",").map((s) => s.trim()));
 });
+
+Then("휴가 기간 {string}부터 {string}까지의 판정은 {string}이다", function (start, end, verdict) {
+  assert.equal(Rules.isValidVacationRange(start, end) ? "적용" : "거절", verdict);
+});

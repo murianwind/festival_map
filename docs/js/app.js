@@ -56,9 +56,10 @@
 
     // 휴가 기간은 메모리에만 둔다(새로고침하면 사라짐)
     const state = { vacationDays: NO_DAYS, view: null, days: [], selected: null, month: monthKey(today), lastMonth: null };
-    const dayPicker = MOBILE.matches
-      ? root.FestivalDayPicker.createDayPicker(document.querySelector(".panel-fixed"), $("dayPicker"))
-      : null;
+    // 넓은 화면으로 열었다가 좁아져도 달력을 열 수 있도록 화면 너비와 관계없이 만든다
+    const dayPicker = root.FestivalDayPicker.createDayPicker({
+      toggle: $("dayPickerToggle"), backdrop: $("dayPicker"), body: document.body, media: MOBILE,
+    });
 
     function showOne(festival) {
       if (mapView && Rules.hasLocation(festival)) mapView.focus(festival, pick);
@@ -89,7 +90,7 @@
       detail.hide();
       renderPanel();
       if (mapView) mapView.show(day ? state.view.byDate.get(day) : [], pick);
-      if (closeDrawer && dayPicker) dayPicker.close();
+      if (closeDrawer) dayPicker.close();
     }
 
     function renderPanel() {
@@ -105,11 +106,12 @@
         festivals: state.selected ? state.view.byDate.get(state.selected) : [],
         onPick: showOne,
       });
-      if (dayPicker) dayPicker.setButtonLabel(state.selected, holidayNames[state.selected]);
+      dayPicker.setButtonLabel(state.selected, holidayNames[state.selected]);
     }
 
     const vacationBar = root.FestivalVacation.createVacationBar($("vacation"), {
       pickerStartValue: () => ViewState.pickerStartValue(state.month, today),
+      isValidRange: Rules.isValidVacationRange,
       onApply: (from, to) => {
         state.vacationDays = Rules.withExtraDays(NO_DAYS, from, to);
         recompute();
@@ -122,10 +124,7 @@
 
     $("otherButton").addEventListener("click", () => (sidebar.isOpen() ? sidebar.close() : sidebar.open()));
     document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape") return;
-      if (dayPicker && dayPicker.isOpen()) dayPicker.close();
-      else if (sidebar.isOpen()) sidebar.close();
-      else detail.hide();
+      if (event.key === "Escape") root.FestivalEscape.closeTopmost({ dayPicker, sidebar, detail, mapView });
     });
     window.addEventListener("resize", () => mapView && mapView.relayout());
 
