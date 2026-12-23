@@ -26,3 +26,14 @@ Feature: 축제 API 수집
     Given 서비스키가 "abc%2Bdef%3D%3D"이다
     When 요청 주소를 만들면
     Then 요청 주소의 serviceKey는 "abc%2Bdef%3D%3D"이다
+
+  Scenario: 받은 건수가 전체 건수보다 적으면 실패한다
+    중간 페이지가 비어 일부만 받은 결과를 정상으로 저장하지 않는다(#13).
+    Given API 전체 건수가 3건인데 두 번째 페이지가 비어 있다
+    When 축제를 모두 받으면
+    Then 수집 오류가 난다
+
+  Scenario: 중간 페이지가 데이터 없음 코드여도 일부만 받았으면 실패한다
+    Given API 전체 건수가 3건인데 두 번째 페이지가 결과코드 "03"이다
+    When 축제를 모두 받으면
+    Then 수집 오류가 난다

@@ -46,6 +46,11 @@
 - 러너 환경에는 `git`, `curl`이 있어야 하고, Python 3.12는 `setup-python`이 받아 설치한다
 - 공개 저장소이므로 Settings → Actions → General의 fork PR 워크플로 승인을 "Require approval for all external contributors"로 두고, `self-hosted`는 이 수집 워크플로에서만 쓴다(테스트로 고정)
 
+## 수집이 멈췄을 때
+
+- 원본이나 정리 후 축제 수가 이전의 절반 미만이면 기존 파일을 유지하고 실패로 끝난다(일부만 받은 결과로 덮어쓰지 않기 위해)
+- 원본 건수는 이전에 저장한 `docs/festivals.json`의 `meta.sourceCount`와 비교한다. 제공처가 지난 축제를 한꺼번에 정리하는 등 원본이 실제로 줄어든 것이 맞으면, 그 값을 Actions 로그의 지금 원본 건수로 고쳐 커밋한 뒤 Run workflow로 다시 실행한다
+
 ## 테스트
 
 ```

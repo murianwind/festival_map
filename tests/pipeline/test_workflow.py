@@ -113,3 +113,29 @@ def only_workflow_on_self_hosted(all_workflows, name):
 def not_triggered_by_pr_or_push(all_workflows):
     text = all_workflows[WORKFLOW.name]
     assert not re.search(r"^\s*(pull_request\w*|push):", text, re.MULTILINE)
+
+
+def _failure_block(text):
+    """수집 스크립트가 실패했을 때 실행하는 if 블록 본문."""
+    match = re.search(
+        r"^(?P<indent>\s*)if ! python3 scripts/fetch_festivals\.py; then\n(?P<body>.*?)^(?P=indent)fi$",
+        text,
+        re.MULTILINE | re.DOTALL,
+    )
+    assert match, "수집 실패 처리 블록을 찾지 못함"
+    return match.group("body")
+
+
+@then("수집 실패 처리에서 주소 검색 캐시만 커밋하고 push한다")
+def failure_commits_cache(workflow_text):
+    body = _failure_block(workflow_text)
+    assert re.search(r"^\s*git add data/geocode_cache\.json\s*$", body, re.MULTILINE)
+    assert "docs/festivals.json" not in body
+    assert "git commit" in body
+    assert "git push origin HEAD:main" in body
+
+
+@then("수집 실패 처리는 실패로 끝난다")
+def failure_exits_nonzero(workflow_text):
+    lines = [line.strip() for line in _failure_block(workflow_text).splitlines() if line.strip()]
+    assert lines[-1] == "exit 1"

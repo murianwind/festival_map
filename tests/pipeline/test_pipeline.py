@@ -1,3 +1,7 @@
+import contextlib
+import datetime as dt
+import io
+
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from fetch_festivals import run_pipeline
@@ -80,6 +84,39 @@ def given_rows(ctx, count):
     ctx["rows"] = [_raw(i) for i in range(int(count))]
 
 
+@given(parsers.re(r"이전 저장 파일에 어제 끝난 축제가 (?P<ended>\d+)건, 진행 중인 축제가 (?P<running>\d+)건 있다"))
+def given_previous_with_ended(ctx, ended, running):
+    yesterday = (ctx["today"] - dt.timedelta(days=1)).isoformat()
+    later = (ctx["today"] + dt.timedelta(days=2)).isoformat()
+    ctx["previous"] = {
+        "festivals": [{"dateStatus": "ok", "start": "2026-12-01", "end": yesterday}] * int(ended)
+        + [{"dateStatus": "ok", "start": "2026-12-01", "end": later}] * int(running),
+        "holidays": {},
+    }
+
+
+@given(parsers.re(r"이번 수집 결과 진행 중인 축제가 (?P<count>\d+)건이다"))
+def given_running_rows(ctx, count):
+    start = ctx["today"].isoformat()
+    end = (ctx["today"] + dt.timedelta(days=2)).isoformat()
+    ctx["rows"] = [{**_raw(i), "fstvlStartDate": start, "fstvlEndDate": end} for i in range(int(count))]
+
+
+@given(parsers.re(r"이전 저장 파일의 원본이 (?P<source>\d+)건이고 축제가 (?P<count>\d+)건 있다"))
+def given_previous_with_source(ctx, source, count):
+    ctx["previous"] = {"meta": {"sourceCount": int(source)}, "festivals": [{}] * int(count), "holidays": {}}
+
+
+@given("공휴일 캘린더에 올해 이후 공휴일이 없다")
+def given_holidays_empty(ctx):
+    ctx["holidays"] = {"2025-12-25": "기독탄신일"}
+
+
+@then("저장한 요약에는 공휴일이 새로 받은 값이 아니라고 적힌다")
+def then_holidays_not_fresh(ctx):
+    assert ctx["output"]["meta"]["holidaysFresh"] is False
+
+
 @given("공휴일 캘린더 받기가 실패한다")
 def given_holiday_fail(ctx):
     ctx["holiday_fails"] = True
@@ -90,17 +127,21 @@ def when_run(ctx):
     def fetch_holidays():
         if ctx.get("holiday_fails"):
             raise RuntimeError("down")
-        return {"2026-12-25": "기독탄신일"}
+        return ctx.get("holidays", {"2026-12-25": "기독탄신일"})
 
-    ctx["output"] = run_pipeline(
-        today=ctx["today"],
-        fetch_rows=lambda: ctx["rows"],
-        fetch_holidays=fetch_holidays,
-        geocoder=ctx.get("geocoder", NoGeocoder()),
-        cache={},
-        previous=ctx.get("previous"),
-        generated_at="2026-09-27T05:00:00+09:00",
-    )
+    log = io.StringIO()
+    with contextlib.redirect_stdout(log):
+        ctx["output"] = run_pipeline(
+            today=ctx["today"],
+            fetch_rows=lambda: ctx["rows"],
+            fetch_holidays=fetch_holidays,
+            geocoder=ctx.get("geocoder", NoGeocoder()),
+            cache={},
+            previous=ctx.get("previous"),
+            generated_at="2026-09-27T05:00:00+09:00",
+        )
+    ctx["log"] = log.getvalue()
+    print(ctx["log"], end="")
 
 
 @then("저장하지 않는다")
@@ -212,3 +253,9 @@ def given_road_only_previous(ctx):
 def given_jibun_added_road_down(ctx):
     ctx["rows"][0]["lnmadr"] = "부산광역시 중구 B로 1"
     ctx["geocoder"] = AddressGeocoder(fail_on="A로")
+
+
+@then("중단 안내에 원본이 실제로 줄었을 때 기준값을 고치는 방법이 나온다")
+def then_recovery_hint(ctx):
+    out = ctx["log"]
+    assert "meta.sourceCount" in out and "docs/festivals.json" in out

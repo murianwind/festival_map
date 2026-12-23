@@ -43,6 +43,12 @@ jobs:
             git reset --hard origin/main
             if ! python3 scripts/fetch_festivals.py; then
               echo "수집 결과가 비정상이라 기존 데이터를 유지합니다."
+              # 이미 받은 주소 검색 결과는 다음 실행의 reset으로 잃지 않도록 캐시만 따로 저장한다
+              git add data/geocode_cache.json
+              if ! git diff --cached --quiet; then
+                git commit -m "주소 검색 캐시 저장 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
+                git push origin HEAD:main || echo "[경고] 주소 검색 캐시를 push하지 못했습니다."
+              fi
               exit 1
             fi
             git add docs/festivals.json data/geocode_cache.json
