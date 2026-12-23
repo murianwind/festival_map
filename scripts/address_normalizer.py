@@ -5,7 +5,9 @@ KIND_ROAD = "road"
 KIND_JIBUN = "jibun"
 
 _PARENS = re.compile(r"\(.*?\)")
-_NOISE_WORDS = re.compile(r"번지|일원|일대")
+# '번지'는 숫자 바로 뒤, '일원'·'일대'는 뒤가 공백·쉼표·끝일 때만 지운다('삼일대로', '일원동'은 그대로)
+_LOT_SUFFIX = re.compile(r"(?<=\d)\s*번지")
+_AREA_WORDS = re.compile(r"(?:일원|일대)(?=$|[\s,])")
 _SPACES = re.compile(r"\s+")
 _NUMBER_END = r"(?=$|[\s,])"
 # 도로명: '...로 12' 또는 '...길 12-3' 까지 (뒤의 동/층/시설명은 버림)
@@ -21,7 +23,8 @@ _FORMER_GWANGJU = "광주광역시"
 def _basic_cleanup(raw):
     text = (raw or "").split("+")[0]
     text = _PARENS.sub(" ", text)
-    text = _NOISE_WORDS.sub(" ", text)
+    text = _LOT_SUFFIX.sub(" ", text)
+    text = _AREA_WORDS.sub(" ", text)
     return _SPACES.sub(" ", text).strip(" ,")
 
 

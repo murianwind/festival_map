@@ -259,3 +259,26 @@ def given_jibun_added_road_down(ctx):
 def then_recovery_hint(ctx):
     out = ctx["log"]
     assert "meta.sourceCount" in out and "docs/festivals.json" in out
+
+
+@given(parsers.re(r'서울에서 기간이 하루 어긋난 "(?P<name>[^"]*)" 두 건과 부산에서 두 기간을 덮는 같은 이름 한 건을 수집한다'))
+def given_widened_merge(ctx, name):
+    seoul = {**_raw(0), "fstvlNm": name}
+    busan = {**seoul, "rdnmadr": "부산광역시 중구 중앙대로 1", "insttNm": "부산광역시",
+             "latitude": "35.1", "longitude": "129.0"}
+    ctx["rows"] = [
+        {**seoul, "fstvlStartDate": "2026-10-01", "fstvlEndDate": "2026-10-04"},
+        {**busan, "fstvlStartDate": "2026-10-01", "fstvlEndDate": "2026-10-05"},
+        {**seoul, "fstvlStartDate": "2026-10-02", "fstvlEndDate": "2026-10-05"},
+    ]
+
+
+@then(parsers.re(r"저장한 축제는 (?P<count>\d+)건이다"))
+def then_festival_count(ctx, count):
+    assert len(ctx["output"]["festivals"]) == int(count)
+
+
+@then("저장한 축제의 id는 모두 다르다")
+def then_unique_ids(ctx):
+    ids = [r["id"] for r in ctx["output"]["festivals"]]
+    assert len(ids) == len(set(ids))

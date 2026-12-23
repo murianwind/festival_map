@@ -77,6 +77,16 @@ def _running_count(previous, today):
     )
 
 
+def _unique_id(base, used):
+    """같은 id가 이미 나왔으면 순서대로 -2, -3을 붙인다.
+
+    유사 병합으로 기간이 넓어지면 다른 지역의 같은 이름 축제와 id 재료(이름·기간)가 같아질 수 있다.
+    원본 순서가 같으면 붙는 번호도 같아 다음 수집에서도 id가 유지된다.
+    """
+    used[base] += 1
+    return base if used[base] == 1 else f"{base}-{used[base]}"
+
+
 def run_pipeline(today, fetch_rows, fetch_holidays, geocoder, cache, previous, generated_at):
     """저장할 결과 dict. 결과가 의심스러우면 None."""
     rows = fetch_rows()
@@ -93,12 +103,14 @@ def run_pipeline(today, fetch_rows, fetch_holidays, geocoder, cache, previous, g
     locator = FestivalLocator(geocoder, cache, today)
     previous_by_id = {r.get("id"): r for r in (previous or {}).get("festivals", [])}
     records, unresolved, carried = [], [], []
+    used_ids = collections.Counter()
     for row in clean_rows(rows, today):
         unsearched_before = len(locator.failures) + locator.skipped
         locations = locator.locate_all(row["_members"])
         search_failed = len(locator.failures) + locator.skipped > unsearched_before  # 이 축제 때문에 검색이 막혔는지
         region = classify_region(row.get("rdnmadr"), row.get("lnmadr"), row.get("insttNm"))
         record = to_record(row, locations, region)
+        record["id"] = _unique_id(record["id"], used_ids)
         records.append(record)
         if search_failed and _carry_over_locations(record, previous_by_id.get(record["id"]), locations):
             carried.append(record["name"])
