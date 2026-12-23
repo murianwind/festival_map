@@ -5,9 +5,6 @@ from festival_cleaner import normalize_name
 from festival_locator import SOURCE_NONE
 from homepage_links import to_links
 
-# 화면(팝업·사이드바)에 표시하는 필드
-DISPLAY_FIELDS = ("name", "place", "content", "homepages")
-
 
 def _stable_id(row):
     key = "|".join((normalize_name(row.get("fstvlNm")), row.get("fstvlStartDate") or "",

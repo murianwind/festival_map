@@ -259,3 +259,34 @@ def given_jibun_added_road_down(ctx):
 def then_recovery_hint(ctx):
     out = ctx["log"]
     assert "meta.sourceCount" in out and "docs/festivals.json" in out
+
+
+@given(parsers.re(r'서울에서 기간이 하루 어긋난 "(?P<name>[^"]*)" 두 건과 부산에서 두 기간을 덮는 같은 이름 한 건을 수집한다'))
+def given_widened_merge(ctx, name):
+    seoul = {**_raw(0), "fstvlNm": name}
+    busan = {**seoul, "rdnmadr": "부산광역시 중구 중앙대로 1", "insttNm": "부산광역시",
+             "latitude": "35.1", "longitude": "129.0"}
+    ctx["rows"] = [
+        {**seoul, "fstvlStartDate": "2026-10-01", "fstvlEndDate": "2026-10-04"},
+        {**busan, "fstvlStartDate": "2026-10-01", "fstvlEndDate": "2026-10-05"},
+        {**seoul, "fstvlStartDate": "2026-10-02", "fstvlEndDate": "2026-10-05"},
+    ]
+
+
+@then(parsers.re(r"저장한 축제는 (?P<count>\d+)건이다"))
+def then_festival_count(ctx, count):
+    assert len(ctx["output"]["festivals"]) == int(count)
+
+
+@then("저장한 축제의 id는 모두 다르다")
+def then_unique_ids(ctx):
+    ids = [r["id"] for r in ctx["output"]["festivals"]]
+    assert len(ids) == len(set(ids))
+
+
+@given("주소만 있는 부산 축제의 이전 결과가 같은 id의 서울 축제 위치로 되어 있다")
+def given_previous_other_region(ctx):
+    ctx["rows"] = [{**_address_only(0), "rdnmadr": "부산광역시 중구 B로 1", "insttNm": "부산광역시"}]
+    previous = _run(ctx, AddressGeocoder(), None)
+    previous["festivals"][0].update(region="서울특별시", locations=[{"lat": 37.5, "lon": 127.0}])
+    ctx["previous"] = previous

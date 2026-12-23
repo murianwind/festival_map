@@ -26,11 +26,15 @@ MIN_CONTAINED_LENGTH = 4  # '축제'처럼 너무 짧은 이름이 포함 판정
 
 
 def normalize_name(name):
-    """연도·회차·괄호·공백·기호를 뺀 비교용 축제명."""
+    """연도·회차·괄호·공백·기호를 뺀 비교용 축제명.
+
+    그렇게 빼면 남는 게 없는 이름('(가칭)', '2026')은 괄호 안 내용을 살려 비교하고,
+    그래도 비면 원본 이름을 그대로 쓴다. 빈 이름끼리 기간만 같아 합쳐지지 않게 하기 위해서다.
+    """
     text = _BRACKETS.sub("", name or "")
     text = _YEAR.sub("", text)
     text = _ORDINAL.sub("", text)
-    return _NON_WORD.sub("", text)
+    return _NON_WORD.sub("", text) or _NON_WORD.sub("", name or "") or (name or "").strip()
 
 
 def is_expired(row, today):

@@ -1,6 +1,6 @@
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from festival_record import DISPLAY_FIELDS, to_record
+from festival_record import to_record
 from festival_locator import Location
 
 scenarios("record.feature")
@@ -48,12 +48,10 @@ def then_record_locations(ctx, count):
     assert len(ctx["record"]["locations"]) == int(count)
 
 
-@then(parsers.re(r'레코드의 표시 필드는 "(?P<fields>[^"]*)"이다'))
+@then(parsers.re(r'레코드에 화면 표시 필드 "(?P<fields>[^"]*)"가 원본 값으로 채워져 있다'))
 def then_display_fields(ctx, fields):
-    expected = [f.strip() for f in fields.split(",")]
-    assert list(DISPLAY_FIELDS) == expected
-    for field in expected:
-        assert field in ctx["record"]
+    for field in (f.strip() for f in fields.split(",")):
+        assert ctx["record"][field], field
 
 
 @then("레코드에는 전화번호와 주관기관이 없다")
