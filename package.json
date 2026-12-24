@@ -2,5 +2,5 @@
   "name": "festival-map",
   "private": true,
   "scripts": { "test": "cucumber-js" },
-  "devDependencies": { "@cucumber/cucumber": "^11.0.0" }
+  "devDependencies": { "@cucumber/cucumber": "^13.3.0" }
 }
