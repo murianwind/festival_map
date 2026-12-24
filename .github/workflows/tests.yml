@@ -19,7 +19,7 @@ jobs:
         run: |
           pip install -r requirements-dev.txt
           pytest
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: 화면 표시 규칙 시나리오 (cucumber-js)
