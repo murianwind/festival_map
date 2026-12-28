@@ -12,9 +12,8 @@ from date_status import STATUS_INVALID, STATUS_OK, date_status, parse_iso_date
 from region_classifier import classify_region
 
 TOURISM_ORG_CODE = "B551011"  # 한국관광공사 - 지자체 등록 건이 있으면 그쪽을 우선한다
-_MERGE_FILL_FIELDS = (
-    "opar", "fstvlCo", "homepageUrl", "rdnmadr", "lnmadr", "latitude", "longitude",
-)
+# 좌표는 채우지 않는다. 위치는 원본 행('_members')마다 찾는다.
+_MERGE_FILL_FIELDS = ("opar", "fstvlCo", "homepageUrl", "rdnmadr", "lnmadr")
 _YEAR = re.compile(r"(19|20)\d{2}\s*년?")
 _ORDINAL = re.compile(r"제?\s*\d+\s*회")
 _BRACKETS = re.compile(r"[\(\[<〈「].*?[\)\]>〉」]")
